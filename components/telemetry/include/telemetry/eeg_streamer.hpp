@@ -21,7 +21,7 @@ namespace eeg {
 
         explicit  EEGStreamer(
             eeg::FramePool<eeg::EEGFrame, Capacity, Consumers>
-            &raw_pool, QueueHandle_t&frame_queue
+            &raw_pool, QueueHandle_t& frame_queue
             ) :
         raw_pool_(raw_pool),
         frame_queue_(frame_queue),

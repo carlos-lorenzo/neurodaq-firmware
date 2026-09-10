@@ -8,12 +8,36 @@ namespace eeg {
 
     namespace {
 
-        std::array<QueueHandle_t, n_consumers>
-        create_frame_queues()
+        std::array<QueueHandle_t, n_raw_consumers>
+        create_raw_frame_queues()
         {
-            std::array<QueueHandle_t, n_consumers> queues{};
+            std::array<QueueHandle_t, n_raw_consumers> queues{};
 
-            for (std::size_t i = 0; i < n_consumers; ++i) {
+            for (std::size_t i = 0; i < n_raw_consumers; ++i) {
+                queues[i] = xQueueCreate(
+                    frame_pool_capacity,
+                    sizeof(eeg::EEGFrame*)
+                );
+
+                if (queues[i] == nullptr) {
+                    ESP_LOGE(
+                        "AppContext",
+                        "Failed to create frame queue %zu",
+                        i
+                    );
+                    abort();
+                }
+            }
+
+            return queues;
+        }
+
+        std::array<QueueHandle_t, n_processed_consumers>
+        create_processed_frame_queues()
+        {
+            std::array<QueueHandle_t, n_processed_consumers> queues{};
+
+            for (std::size_t i = 0; i < n_processed_consumers; ++i) {
                 queues[i] = xQueueCreate(
                     frame_pool_capacity,
                     sizeof(eeg::EEGFrame*)
@@ -79,10 +103,10 @@ namespace eeg {
     )
         :
         raw_pool_{},
-        filtered_pool_{},
+        processed_pool_{},
 
-        raw_frame_queue_(create_frame_queues()),
-        filtered_frame_queue_(create_frame_queues()),
+        raw_frame_queue_(create_raw_frame_queues()),
+        processed_frame_queue_(create_processed_frame_queues()),
 
         control_command_queue_(create_control_command_queue()),
         control_response_queue_(create_control_response_queue()),
@@ -100,8 +124,17 @@ namespace eeg {
             raw_pool_,
             raw_frame_queue_[0]
         ),
+        dsp_pipeline_(
+            raw_pool_,
+            raw_frame_queue_[1],
+            processed_pool_,
+            processed_frame_queue_
+        ),
 
         control_server_(nullptr)
+
+
+
     {
         ESP_LOGI(TAG, "AppContext resources created");
 
@@ -123,6 +156,12 @@ namespace eeg {
         // -------------------------------------------------------------
 
         eeg_streamer_.start_streaming();
+
+        // -------------------------------------------------------------
+        // Start DSP processing.
+        // -------------------------------------------------------------
+
+        dsp_pipeline_.start_processing();
 
         // -------------------------------------------------------------
         // Finally start the TCP control server.

@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "src/biquad.cpp" "src/iir_filter_chain.cpp" "src/dsp_task.cpp"
+    SRCS "src/biquad.cpp" "src/dsp_pipeline.cpp" "src/dsp_types.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES eeg_core freertos
+    REQUIRES eeg_core freertos espressif__esp-dsp
 )

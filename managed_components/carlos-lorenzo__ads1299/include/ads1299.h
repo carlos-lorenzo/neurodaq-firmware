@@ -105,6 +105,7 @@ typedef struct {
     ads1299_error_cb_t on_error;                 /**< Optional callback for recoverable errors. */
     void *ctx;                                   /**< User context passed to callbacks. */
     uint32_t chunk_duration_ms;                  /**< Chunk length in milliseconds. */
+    uint32_t chunk_samples;                       /**< Samples per chunk; if 0, derived from sample_rate and chunk_duration_ms. */
     uint32_t ring_buffer_chunks;                 /**< Chunk slots; 0 selects ADS1299_RING_BUF_SLOTS. */
     UBaseType_t task_priority;                   /**< FreeRTOS priority for the handler task. */
     BaseType_t task_core;                        /**< FreeRTOS core affinity for the handler task. */

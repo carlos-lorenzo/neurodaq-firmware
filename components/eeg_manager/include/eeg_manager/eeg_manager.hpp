@@ -35,50 +35,6 @@ namespace eeg {
 
 template <std::size_t Capacity, std::size_t Consumers>
 class EEGManager {
-private:
-    const PinConfig pin_config_;
-    DeviceConfig device_config_;
-
-    FramePool<eeg::EEGFrame, Capacity, Consumers>& raw_pool_;
-    std::array<QueueHandle_t, Consumers>& raw_frame_queue_;
-
-    QueueHandle_t control_command_queue_;
-    QueueHandle_t control_response_queue_;
-
-    TaskHandle_t control_task_handle_ = nullptr;
-    ads1299_t dev_;
-    bool is_acquiring_ = false;
-
-    constexpr static auto TAG = "EEGManager";
-
-    static void chunk_callback(const ads1299_chunk_t* chunk, void* ctx) {
-        auto self = static_cast<EEGManager*>(ctx);
-        self->on_chunk(chunk);
-    }
-
-    void on_chunk(const ads1299_chunk_t* chunk) {
-        EEGFrame* frame = raw_pool_.allocate(
-            chunk->samples,
-            chunk->n_samples,
-            chunk->first_timestamp_us,
-            chunk->last_timestamp_us,
-            chunk->dropped_count,
-            chunk->overflow_count
-        );
-
-        if (frame == nullptr) {
-            ESP_LOGW(TAG, "Frame pool full, dropping chunk");
-            return;
-        }
-
-        for (std::size_t i = 0; i < Consumers; ++i) {
-            if (xQueueSend(raw_frame_queue_[i], &frame, 0) != pdTRUE) {
-                ESP_LOGW(TAG, "Consumer queue %zu full, dropping frame", i);
-                raw_pool_.release(frame);
-            }
-        }
-    }
-
 public:
     explicit EEGManager(
         PinConfig pin_config,
@@ -159,8 +115,9 @@ public:
 
         ads1299_continuous_config_t cont_cfg = {};
         cont_cfg.on_chunk = &EEGManager::chunk_callback;
-        cont_cfg.chunk_duration_ms = ADS1299_DEFAULT_CHUNK_MS;
-        cont_cfg.ring_buffer_chunks = ADS1299_RING_BUF_SLOTS;
+        cont_cfg.chunk_duration_ms = ADS1299_DEFAULT_CHUNK_MS; // Samples in each chunk, depends on sample rate
+        cont_cfg.chunk_samples = 25; // Samples in each chunk, overwriting chunk_duration_ms
+        cont_cfg.ring_buffer_chunks = ADS1299_RING_BUF_SLOTS; // Queue size
         cont_cfg.task_priority = configMAX_PRIORITIES - 2;
         cont_cfg.task_core = 0;
         cont_cfg.ctx = this;
@@ -285,7 +242,7 @@ public:
         }
         auto sample_rate = static_cast<ads1299_sample_rate_t>(cmd.sample_rate);
         device_config_.sample_rate = sample_rate;
-        EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_CONFIG1, 0x03, sample_rate), response);
+        EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_CONFIG1, 0x07, sample_rate), response);
         EEG_EXEC_CHECK(ads1299_set_srb1(&dev_, cmd.srb1_enabled), response);
     }
 
@@ -325,6 +282,52 @@ public:
         EEG_EXEC_CHECK(ads1299_set_channel_gain(&dev_, cmd.channel_number, static_cast<ads1299_pga_gain_t>(cmd.channel_gain)), response);
         EEG_EXEC_CHECK(ads1299_set_channel_mux(&dev_, cmd.channel_number, static_cast<ads1299_input_mux_t>(cmd.input_mux)), response);
     }
+
+
+private:
+    const PinConfig pin_config_;
+    DeviceConfig device_config_;
+
+    FramePool<eeg::EEGFrame, Capacity, Consumers>& raw_pool_;
+    std::array<QueueHandle_t, Consumers>& raw_frame_queue_;
+
+    QueueHandle_t control_command_queue_;
+    QueueHandle_t control_response_queue_;
+
+    TaskHandle_t control_task_handle_ = nullptr;
+    ads1299_t dev_;
+    bool is_acquiring_ = false;
+
+    constexpr static auto TAG = "EEGManager";
+
+    static void chunk_callback(const ads1299_chunk_t* chunk, void* ctx) {
+        auto self = static_cast<EEGManager*>(ctx);
+        self->on_chunk(chunk);
+    }
+
+    void on_chunk(const ads1299_chunk_t* chunk) {
+        EEGFrame* frame = raw_pool_.allocate(
+            chunk->samples,
+            chunk->n_samples,
+            chunk->first_timestamp_us,
+            chunk->last_timestamp_us,
+            chunk->dropped_count,
+            chunk->overflow_count
+        );
+
+        if (frame == nullptr) {
+            ESP_LOGW(TAG, "Frame pool full, dropping chunk");
+            return;
+        }
+
+        for (std::size_t i = 0; i < Consumers; ++i) {
+            if (xQueueSend(raw_frame_queue_[i], &frame, 0) != pdTRUE) {
+                ESP_LOGW(TAG, "Consumer queue %zu full, dropping frame", i);
+                raw_pool_.release(frame);
+            }
+        }
+    }
+
 };
 
 } // namespace eeg
