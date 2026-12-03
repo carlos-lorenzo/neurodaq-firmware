@@ -11,7 +11,7 @@
 namespace eeg {
     /**
      * @brief A lock-free, Single-Producer Multi-Consumer (SPMC) reference-counted frame pool.
-     *        Designed and optimized to avoid CPU false-sharing and memory fragmentation.
+     *        Designed and optimised to avoid CPU false-sharing and memory fragmentation.
      *
      * @tparam T The type of data stored inside each frame slot.
      * @tparam Capacity Total number of frames available in the pool.
@@ -27,7 +27,7 @@ namespace eeg {
 
         public:
         /**
-         * @brief Construct a new Frame Pool and initialize the internal free list tracking chain.
+         * @brief Construct a new Frame Pool and initialise the internal free list tracking chain.
          */
         FramePool() noexcept {
             for (std::size_t i = 0; i < Capacity; ++i) {
@@ -51,7 +51,7 @@ namespace eeg {
          * @return T* Pointer to the constructed payload, or nullptr if the pool is full.
          */
         template <typename... Args>
-[[nodiscard]] T* allocate(Args&&... args) noexcept
+        [[nodiscard]] T* allocate(Args&&... args) noexcept
         {
             std::size_t index =
                 free_head_.load(std::memory_order_acquire);
@@ -94,7 +94,7 @@ namespace eeg {
          * @brief Decrements a frame's reference count. Automatically cleans and recycles when 0.
          * @note Safe to execute concurrently from MULTIPLE consumer tracking execution threads.
          *
-         * @param data_ptr Pointer to the initialized data member object to release.
+         * @param data_ptr Pointer to the initialised data member object to release.
          */
         void release(T* data_ptr) noexcept {
             if (!data_ptr) return;

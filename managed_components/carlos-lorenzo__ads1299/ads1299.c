@@ -912,8 +912,6 @@ esp_err_t ads1299_start_continuous(ads1299_t  *dev, const ads1299_continuous_con
         return ESP_ERR_INVALID_ARG;
     }
 
-    chunk_samples = cfg->chunk_samples ? cfg->chunk_samples : chunk_samples;
-
     /* ── Determine ring buffer capacity ─────────────────────────────── */
     uint32_t ring_chunks = cfg->ring_buffer_chunks
                            ? cfg->ring_buffer_chunks

@@ -34,4 +34,25 @@ namespace eeg {
     template <std::size_t NumChannels, std::size_t FrameSize>
     using ContiguousBuffer = std::array<std::array<float, FrameSize>, NumChannels>;
 
+    struct ChunkMetadata {
+        std::size_t n_samples;
+        int64_t first_timestamp_us;
+        int64_t last_timestamp_us;
+    };
+
+    template <std::size_t NumChannels, std::size_t FrameSize>
+    struct ProcessedChunk {
+        ChunkMetadata metadata_;
+        ContiguousBuffer<NumChannels, FrameSize> processed_data_;
+
+        ProcessedChunk() : metadata_(), processed_data_() {}
+
+        ProcessedChunk(const ChunkMetadata &metadata, const ContiguousBuffer<NumChannels, FrameSize>& processed_data)
+        :
+        metadata_(metadata),
+        processed_data_(processed_data) {
+
+        }
+    };
+
 }

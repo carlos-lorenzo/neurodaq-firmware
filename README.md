@@ -98,9 +98,12 @@ one commit away.
 
 These are documented, not yet fixed (tracked as issues):
 
+- **Lead-off engine is OFF by default** (comparator down, `LOFF=0x00`). Push
+  `config_leadoff` with `enabled=true` while stopped to turn status on. With
+  common SRB1 reference, `STATP` is per-channel but all `STATN` bits mirror the
+  single REF electrode — treat `STATN` as a REF-global flag.
 - **Sample-rate switching is unreliable.** The CONFIG1 data-rate mask is too narrow, so
   1 k/500/250 SPS selections are truncated.
-- **Lead-off configuration writes to the wrong register** (CONFIG4 instead of LOFF).
 - **Frames are fixed at 25 samples**, so sample rates above 250 SPS overrun the frame
   array — 250 SPS is the only safe rate today.
 - **Wi-Fi failure is a silent no-op boot** — there is no offline fallback; if the STA

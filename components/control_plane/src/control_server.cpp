@@ -1,8 +1,11 @@
-#include "control_plane/control_server.hpp"
-#include "control_plane/json_protocol.hpp"
 #include <unistd.h>
 #include <cstring>
 #include <array>
+
+
+#include "sdkconfig.h"
+#include "control_plane/control_server.hpp"
+#include "control_plane/json_protocol.hpp"
 
 namespace eeg {
 
@@ -37,14 +40,16 @@ ControlServer::ControlServer(const uint16_t port, QueueHandle_t command_queue, Q
         return;
     }
 
-    xTaskCreate(
+    BaseType_t result = xTaskCreatePinnedToCore(
         control_task,
         "ControlServerTask",
         6144,
         this,
         5,
-        &control_task_handle_
+        &control_task_handle_,
+        CONFIG_CONTROL_SERVER_CORE
     );
+    configASSERT(result == pdPASS);
 
     ESP_LOGI(TAG, "Control server listening on port %d", port);
 }

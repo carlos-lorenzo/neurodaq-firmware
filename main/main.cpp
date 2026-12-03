@@ -18,12 +18,16 @@ constexpr const char *TAG = "main";
 
 extern  "C" void app_main(void)
 {
+
+
+
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+
     // Create the Wi-Fi station instance on the stack.
     eeg::WifiStation wifi_station(CONFIG_ESP_WIFI_SSID, CONFIG_ESP_WIFI_PASSWORD, CONFIG_ESP_MAXIMUM_RETRY);
     auto status = wifi_station.connect();
@@ -34,6 +38,7 @@ extern  "C" void app_main(void)
         return;
     }
     ESP_LOGI(TAG, "Connected to Wi-Fi");
+
 
     constexpr eeg::PinConfig pin_config = {
         .drdy_pin = GPIO_NUM_8,
@@ -50,6 +55,6 @@ extern  "C" void app_main(void)
     // AppContext owns all pools, queues and tasks. It is heap-allocated and
     // deliberately never freed: it must outlive app_main's return, and the tasks it
     // starts run for the lifetime of the device. The intentional "leak" is permanent,
-    // not a TODO.
     new eeg::AppContext(pin_config, device_config);
+
 }

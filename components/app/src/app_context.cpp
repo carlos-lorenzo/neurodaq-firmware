@@ -40,7 +40,7 @@ namespace eeg {
             for (std::size_t i = 0; i < n_processed_consumers; ++i) {
                 queues[i] = xQueueCreate(
                     frame_pool_capacity,
-                    sizeof(eeg::EEGFrame*)
+                    sizeof(eeg::ProcessedChunk<n_channels, frame_size>*)
                 );
 
                 if (queues[i] == nullptr) {
@@ -131,9 +131,14 @@ namespace eeg {
             processed_frame_queue_
         ),
 
-        control_server_(nullptr)
+        control_server_(nullptr),
 
+        ml_manager_(
+            "model.espdl",
+            processed_frame_queue_[0],
+            processed_pool_
 
+        )
 
     {
         ESP_LOGI(TAG, "AppContext resources created");
@@ -164,7 +169,15 @@ namespace eeg {
         dsp_pipeline_.start_processing();
 
         // -------------------------------------------------------------
-        // Finally start the TCP control server.
+        // Start ML inference
+        // -------------------------------------------------------------
+
+        ml_manager_.start_inference();
+
+
+
+        // -------------------------------------------------------------
+        // Start the TCP control server.
         // -------------------------------------------------------------
 
         control_server_ = std::make_unique<ControlServer>(
@@ -180,6 +193,8 @@ namespace eeg {
             );
             abort();
         }
+
+
 
         ESP_LOGI(TAG, "AppContext started");
     }

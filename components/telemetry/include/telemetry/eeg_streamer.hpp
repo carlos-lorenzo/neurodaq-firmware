@@ -6,6 +6,9 @@
 #include <span>
 
 #include "esp_log.h"
+#include "sdkconfig.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include "eeg_core/frame_pool.hpp"
 #include "eeg_core/eeg_types.hpp"
@@ -48,14 +51,16 @@ namespace eeg {
         }
 
         void start_streaming() {
-            xTaskCreate(
+            BaseType_t result = xTaskCreatePinnedToCore(
                 stream_task,
                 "EEGStreamerTask",
                 4096,
                 this,
                 5,
-                &task_handle_
+                &task_handle_,
+                CONFIG_EEG_STREAMER_CORE
             );
+            configASSERT(result == pdPASS);
         }
 
         void stop_streaming() {

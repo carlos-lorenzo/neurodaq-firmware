@@ -77,10 +77,10 @@ namespace eeg {
     };
 
     struct EEGFrame {
-        // Fixed capacity of 25 samples = 100 ms at 250 SPS. This does NOT scale with
-        // the sample rate: rates above 250 SPS produce more than 25 samples per 100 ms
-        // and would overrun this array.
+        // Fixed capacity of 25 samples = 100 ms at 250 SPS.
         std::array<ads1299_sample_t, 25> samples;
+
+
         std::size_t n_samples;
         int64_t first_timestamp_us;
         int64_t last_timestamp_us;

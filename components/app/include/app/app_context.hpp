@@ -19,6 +19,7 @@
 #include "telemetry/eeg_streamer.hpp"
 #include "control_plane/control_server.hpp"
 #include "dsp/dsp_pipeline.hpp"
+#include "ml_engine/ml_manager.hpp"
 
 namespace eeg {
     constexpr std::size_t n_channels = 8; // Number of EEG channels
@@ -56,7 +57,7 @@ namespace eeg {
         > raw_pool_{};
 
         FramePool<
-            eeg::EEGFrame,
+            eeg::ProcessedChunk<n_channels, frame_size>,
             frame_pool_capacity,
             n_processed_consumers
         > processed_pool_{};
@@ -91,6 +92,13 @@ namespace eeg {
         > dsp_pipeline_;
 
         std::unique_ptr<ControlServer> control_server_;
+
+        MLManager<
+            n_channels,
+            frame_size,
+            frame_pool_capacity,
+            n_processed_consumers
+        > ml_manager_;
     };
 
 } // namespace eeg

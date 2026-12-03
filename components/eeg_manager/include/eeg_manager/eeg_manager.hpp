@@ -11,6 +11,7 @@
 #include <cstdio>
 #include "esp_log.h"
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 #include "ads1299.h"
 #include "ads1299_defs.h"
@@ -87,6 +88,15 @@ public:
         ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_MISC1, ADS1299_MISC1_SRB1_ON));
         ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_CONFIG3, ADS1299_CONFIG3_BIAS_ON));
         ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_BIAS_SENSP, 0x01));
+        // Lead-off engine OFF by default: comparator down, LOFF at POR values
+        // (95% / 6nA / DC). Sense masks are pre-armed so a single
+        // config_leadoff(enable=true) turns status on. P-side is per-channel;
+        // N-side mirrors the shared SRB1 REF node (see handle(CommandConfigLeadOff)).
+        ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_LOFF, 0x00));
+        ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_LOFF_SENSP, 0xFF));
+        ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_LOFF_SENSN, 0xFF));
+        ESP_ERROR_CHECK(ads1299_write_register(&dev_, ADS1299_REG_LOFF_FLIP, 0x00));
+        ESP_ERROR_CHECK(ads1299_set_config4_loff_comp(&dev_, false));
 
         vTaskDelay(pdMS_TO_TICKS(25));
         ESP_ERROR_CHECK(ads1299_set_all_channels_gain(&dev_, device_config_.channel_gains[0]));
@@ -116,10 +126,10 @@ public:
         ads1299_continuous_config_t cont_cfg = {};
         cont_cfg.on_chunk = &EEGManager::chunk_callback;
         cont_cfg.chunk_duration_ms = ADS1299_DEFAULT_CHUNK_MS; // Samples in each chunk, depends on sample rate
-        cont_cfg.chunk_samples = 25; // Samples in each chunk, overwriting chunk_duration_ms
+        // cont_cfg.chunk_samples = 25; // Samples in each chunk, overwriting chunk_duration_ms
         cont_cfg.ring_buffer_chunks = ADS1299_RING_BUF_SLOTS; // Queue size
         cont_cfg.task_priority = configMAX_PRIORITIES - 2;
-        cont_cfg.task_core = 0;
+        cont_cfg.task_core = CONFIG_EEG_MANAGER_CORE;
         cont_cfg.ctx = this;
 
         err = ads1299_start_continuous(&dev_, &cont_cfg);
@@ -143,13 +153,14 @@ public:
         configASSERT(control_command_queue_ != nullptr);
         configASSERT(control_response_queue_ != nullptr);
 
-        BaseType_t result = xTaskCreate(
+        BaseType_t result = xTaskCreatePinnedToCore(
             &EEGManager::control_task_entry,
             "eeg_control",
             4096,
             this,
             configMAX_PRIORITIES - 3,
-            &control_task_handle_
+            &control_task_handle_,
+            CONFIG_EEG_MANAGER_CORE
         );
         configASSERT(result == pdPASS);
     }
@@ -252,10 +263,24 @@ public:
             snprintf(response.message, sizeof(response.message), "Cannot configure device during acquisition");
             return;
         }
-        EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_CONFIG4, 0xE0, cmd.lead_off_threshold), response);
+        // Range-check raw codes before shifting into LOFF bitfields.
+        if (cmd.lead_off_threshold > 7 || cmd.lead_off_current > 3 || cmd.lead_off_frequency > 3) {
+            response.success = false;
+            snprintf(response.message, sizeof(response.message), "Lead-off code out of range (th<=7 curr<=3 freq<=3)");
+            return;
+        }
+        // LOFF (0x04): COMP_TH[7:5] | 0 | ILEAD_OFF[3:2] | FLEAD_OFF[1:0].
+        // (Was: wrong register CONFIG4 with unshifted values — threshold/current/
+        // frequency never reached hardware and CONFIG4 got corrupted.)
+        const uint8_t loff_val = static_cast<uint8_t>(
+            ((cmd.lead_off_threshold & 0x07) << 5) |
+            ((cmd.lead_off_current & 0x03) << 2) |
+            (cmd.lead_off_frequency & 0x03));
+        EEG_EXEC_CHECK(ads1299_write_register(&dev_, ADS1299_REG_LOFF, loff_val), response);
+        // CONFIG4 bit1 is the only CONFIG4 touch: lead-off comparator power.
         EEG_EXEC_CHECK(ads1299_set_config4_loff_comp(&dev_, cmd.lead_off_enabled), response);
-        EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_CONFIG4, 0x0C, cmd.lead_off_current), response);
-        EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_CONFIG4, 0x03, cmd.lead_off_frequency), response);
+        // SENSP is per-channel (P-side). SENSN mirrors the single SRB1 REF node
+        // for all channels under common reference — treat STATN as REF-global.
         EEG_EXEC_CHECK(ads1299_set_all_loff_sense(&dev_, true, cmd.loff_sensp), response);
         EEG_EXEC_CHECK(ads1299_set_all_loff_sense(&dev_, false, cmd.loff_sensn), response);
         EEG_EXEC_CHECK(ads1299_update_register_masked(&dev_, ADS1299_REG_LOFF_FLIP, 0xFF, cmd.loff_flip), response);
