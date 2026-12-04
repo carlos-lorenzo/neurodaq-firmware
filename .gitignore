@@ -70,6 +70,7 @@ Testing/
 
 sdkconfig
 sdkconfig.old
+managed_components/
 .idea/
 error.txt
 tree.txt
